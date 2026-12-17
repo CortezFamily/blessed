@@ -64,6 +64,13 @@ function readTheme(): Theme {
   }
 }
 
+function getInitialAuthMode(): AuthMode {
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('signup') === '1') return 'signup'
+  if (params.get('reset') === '1') return 'reset'
+  return 'signin'
+}
+
 function relationOne<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? value[0] ?? null : value
 }
@@ -163,7 +170,7 @@ function App() {
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileError, setProfileError] = useState('')
-  const [authMode, setAuthMode] = useState<AuthMode>('signin')
+  const [authMode, setAuthMode] = useState<AuthMode>(getInitialAuthMode)
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -193,6 +200,7 @@ function App() {
   const [openComments, setOpenComments] = useState<string | null>(null)
   const [activeStory, setActiveStory] = useState<Story | null>(null)
   const [notice, setNotice] = useState('')
+  const welcomePageUrl = new URL('welcome/', new URL(import.meta.env.BASE_URL, window.location.origin)).toString()
   const sessionUserId = session?.user.id ?? null
   const profileIsReady = Boolean(sessionUserId && profile?.id === sessionUserId)
   const currentFeedKey = profileIsReady && sessionUserId ? `${sessionUserId}:${view}` : null
@@ -530,6 +538,7 @@ function App() {
             <h2 id="setup-title">Connect the database.</h2>
             <p className="auth-subtitle">Supabase credentials are not configured for this webpage yet.</p>
             <ol className="setup-steps"><li>Create a Supabase project.</li><li>Run both SQL migrations in <code>supabase/migrations/</code> in order.</li><li>Copy <code>.env.example</code> to <code>.env.local</code> and add the project URL and publishable key.</li></ol>
+            <a className="auth-welcome-link" href={welcomePageUrl}>See the #blessed welcome page</a>
             <p className="auth-privacy">Never put a Supabase service-role key in this frontend. Row-level security protects user records.</p>
           </section>
         </main>
@@ -574,6 +583,7 @@ function App() {
               <button className="auth-submit" disabled={authBusy} type="submit">{authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create secure account' : authMode === 'reset' ? 'Send reset link' : 'Sign in'} <span>→</span></button>
             </form>
             <p className="auth-switch">{authMode === 'signup' ? 'Already have an account?' : authMode === 'reset' ? 'Remember your password?' : 'New around here?'} <button type="button" onClick={() => { setAuthMode(authMode === 'signup' ? 'signin' : 'signup'); setAuthError(''); setAuthNotice('') }}>{authMode === 'signup' || authMode === 'reset' ? 'Sign in' : 'Create account'}</button></p>
+            <a className="auth-welcome-link" href={welcomePageUrl}>Learn more about #blessed</a>
             <p className="auth-privacy">Your account data is protected by Supabase Auth and per-user database policies.</p>
           </section>
         </main>
@@ -619,7 +629,7 @@ function App() {
           <section className="daily-card"><div className="daily-card-top"><span className="daily-icon"><Icon name="sparkle" /></span><span>YOUR DAILY PAUSE</span></div><h2>Today is full of<br /><em>small beginnings.</em></h2><p>Take what you need. Leave a little kindness behind.</p><span className="daily-card-date">A NOTE FOR TODAY <i>·</i> DECEMBER 17</span></section>
           <section className="suggestions"><div className="side-heading"><div><span className="eyebrow">GOOD PEOPLE, GOOD COMPANY</span><h2>Find your people</h2></div></div>{suggestions.map((person) => <div className="suggestion-row" key={person.id}><Avatar url={person.avatar_url} size="small" /><div className="suggestion-info"><strong>{person.display_name}</strong><span>@{person.handle}</span></div><button className={followingIds.has(person.id) ? 'follow-button following' : 'follow-button'} type="button" onClick={() => void toggleFollow(person)}>{followingIds.has(person.id) ? 'Following' : 'Follow'}</button></div>)}{suggestions.length === 0 && <p className="suggestion-empty">Your community is just getting started.</p>}</section>
           <section className="community-note"><span className="community-mark">#</span><div><h3>Good things grow<br />when we share them.</h3><p>Posts are shown only to the audience you choose.</p></div></section>
-          <div className="right-footer"><span>Your email and account settings stay private.</span><span>Community guidelines · Help</span></div>
+          <div className="right-footer"><span>Your email and account settings stay private.</span><span>Community guidelines · Help</span><a href={welcomePageUrl}>About #blessed</a></div>
         </aside>
       </div>
       <nav className="mobile-nav" aria-label="Mobile navigation">{[['For you', 'home'], ['Explore', 'explore'], ['Create', 'plus'], ['Saved', 'bookmark'], ['Profile', 'user']].map(([label, icon]) => <button key={label} type="button" className={view === label || (label === 'Profile' && profileEditorOpen) ? 'mobile-active' : ''} onClick={() => label === 'Create' ? document.getElementById('post-draft')?.focus() : label === 'Profile' ? openProfileEditor() : setView(label as FeedView)}><Icon name={icon} /><span>{label}</span></button>)}</nav>

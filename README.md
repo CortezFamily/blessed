@@ -16,7 +16,18 @@ The standalone GitHub repository is named `blessed`; its Pages URL is `https://c
 
 To enable Supabase authentication on the published site, add repository Actions secrets named `BLESSED_SUPABASE_URL` and `BLESSED_SUPABASE_ANON_KEY` in GitHub Settings > Secrets and variables > Actions. Then configure Supabase Auth's site URL and redirect allowlist to `https://cortezfamily.github.io/blessed/`.
 
-Until both Actions secrets are configured, the published page displays the backend setup screen and does not offer sign-in.
+The marketing landing page is published separately at https://cortezfamily.github.io/blessed/welcome/. The main app remains at https://cortezfamily.github.io/blessed/.
+Until both Actions secrets are configured, account creation and sign-in on the main app display the backend setup screen.
+
+## Promote #blessed
+
+- Landing page: https://cortezfamily.github.io/blessed/welcome/
+- Direct account creation: https://cortezfamily.github.io/blessed/?signup=1
+- Tagline: A little more good, every day.
+- Short description: A thoughtful social space for the small moments, kind people, and everyday gratitude that make life feel a little brighter.
+- Social post: "Life is made of little moments, kind people, and reasons to be grateful. Find a thoughtful place to share what matters to you at #blessed: https://cortezfamily.github.io/blessed/welcome/"
+
+The site invites people to create an account; it does not collect newsletter or marketing-email signups.
 
 ## Run locally
 

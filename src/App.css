@@ -120,6 +120,10 @@
 .auth-text-link { justify-self: end; padding: 2px 0; color: #718b72; background: transparent; cursor: pointer; font-size: 10px; }
 .auth-switch { margin: 18px 0 0; color: #89958b; font-size: 10px; text-align: center; }
 .auth-switch button { padding: 0 0 0 3px; color: #66836a; background: transparent; cursor: pointer; font-size: inherit; font-weight: 700; }
+.auth-welcome-link { display: block; width: max-content; margin: 13px auto 0; color: #718b72; font-size: 9px; text-decoration: none; }
+.auth-welcome-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.right-footer a { color: #a2aaa3; font-size: inherit; text-decoration: none; }
+.right-footer a:hover { color: #657f68; text-decoration: underline; text-underline-offset: 3px; }
 .feed-error { padding: 11px 13px; color: #a64e49; border: 1px solid #f0d7d0; border-radius: 5px; background: #fcf1ed; font-size: 11px; line-height: 1.5; }
 .composer-controls { display: flex; align-items: center; gap: 10px; }
 .visibility-control select { max-width: 125px; padding: 7px 25px 7px 9px; color: #748176; border: 1px solid #e6e9e3; border-radius: 4px; background: #fff; cursor: pointer; font-size: 9px; }
@@ -131,6 +135,9 @@
 .app-shell[data-theme='dark'] .auth-message-error { color: #f3b1a3; border-color: #67423c; background: #382a27; }
 .app-shell[data-theme='dark'] .auth-text-link, .app-shell[data-theme='dark'] .auth-switch button { color: #b2d0aa; }
 .app-shell[data-theme='dark'] .auth-switch { color: #a3b0a4; }
+.app-shell[data-theme='dark'] .auth-welcome-link { color: #b2d0aa; }
+.app-shell[data-theme='dark'] .right-footer a { color: #b2beb3; }
+.app-shell[data-theme='dark'] .right-footer a:hover { color: #d3e2d0; }
 .app-shell[data-theme='dark'] .feed-error { color: #f3b1a3; border-color: #67423c; background: #382a27; }
 .app-shell[data-theme='dark'] .visibility-control select { color: #d2dfd1; border-color: #3a473d; background: #202923; }
 .mobile-profile-menu { display: none; }
