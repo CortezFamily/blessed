@@ -5,7 +5,7 @@ A React social webpage with Supabase email authentication and a PostgreSQL data 
 ## Configure Supabase
 
 1. Create a Supabase project.
-2. In the Supabase SQL Editor, run `supabase/migrations/202612170001_init.sql`.
+2. In the Supabase SQL Editor, run `supabase/migrations/202612170001_init.sql`, then `supabase/migrations/202612170002_profile_avatars.sql`.
 3. In Supabase Auth settings, enable email/password sign-in and email confirmation, set the minimum password length to at least 12, enable leaked-password protection and rate limits, and set the site's URL plus allowed redirect URLs for your development and production origins. Enable MFA before handling sensitive or monetized accounts.
 4. For local builds, copy `.env.example` to `.env.local` and fill in the project URL and publishable (or legacy anon) key from Project Settings > API.
 5. Never put the service-role key in this webpage. The public key is safe to use here because table access is constrained by RLS policies.

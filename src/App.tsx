@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import './App.css'
 import { isSupabaseConfigured, supabase } from './supabase.ts'
@@ -36,6 +36,25 @@ const stories: Story[] = [
   { name: 'Priya', avatar: 'photo-1534528741775-53994a69daeb', image: 'photo-1501004318641-b39e6451bec6', color: '#bb9c70' },
   { name: 'Mila', avatar: 'photo-1524504388940-b1c1722653e1', image: 'photo-1470252649378-9c29740c9fa8', color: '#a892b7' },
 ]
+
+const profileAvatarChoices = [
+  { label: 'Garden', url: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=256&h=256&q=80' },
+  { label: 'Sunrise', url: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=256&h=256&q=80' },
+  { label: 'Ocean', url: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=256&h=256&q=80' },
+  { label: 'Wildflower', url: 'https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=256&h=256&q=80' },
+  { label: 'Kindred', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&h=256&q=80' },
+  { label: 'Wanderer', url: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=256&h=256&q=80' },
+]
+
+const avatarCreatorIcons = ['🌱', '🌿', '☀️', '🌙', '🌸', '🦋', '🐻', '✨']
+const avatarCreatorColors = ['#6d8d70', '#d99273', '#89a9bf', '#b07c87', '#b9a268', '#8778a7']
+const profileAvatarBucket = 'blessed-avatars'
+const maxProfilePhotoBytes = 1_500_000
+
+function createAvatarDataUrl(icon: string, color: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="64" fill="${color}"/><text x="64" y="82" text-anchor="middle" font-size="68" font-family="sans-serif">${icon}</text></svg>`
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
+}
 
 function readTheme(): Theme {
   try {
@@ -121,6 +140,7 @@ function Icon({ name, filled = false }: { name: string; filled?: boolean }) {
     moon: <path d="M20.6 13A8.5 8.5 0 0 1 11 3.4 8.7 8.7 0 1 0 20.6 13Z" />,
     sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></>,
     shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,
+    user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></>,
   }
   return <svg aria-hidden="true" viewBox="0 0 24 24" {...common} fill={filled ? 'currentColor' : 'none'}>{paths[name] ?? paths.sparkle}</svg>
 }
@@ -128,6 +148,13 @@ function Icon({ name, filled = false }: { name: string; filled?: boolean }) {
 function Avatar({ url, fallback = 'photo-15357139600-9fe39cfc2664', size = 'normal' }: { url?: string | null; fallback?: string; size?: 'small' | 'normal' | 'large' }) {
   const source = url || `https://images.unsplash.com/${fallback}?auto=format&fit=crop&w=120&h=120&q=80`
   return <img className={`avatar avatar-${size}`} src={source} alt="" />
+}
+
+function getProfileSaveError(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+    return 'That handle is already in use. Choose another one.'
+  }
+  return error instanceof Error ? error.message : 'Your profile could not be saved. Please try again.'
 }
 
 function App() {
@@ -145,6 +172,14 @@ function App() {
   const [authError, setAuthError] = useState('')
   const [authNotice, setAuthNotice] = useState('')
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false)
+  const [profileDraft, setProfileDraft] = useState<Profile | null>(null)
+  const [profileAvatarFile, setProfileAvatarFile] = useState<File | null>(null)
+  const [profileAvatarPreview, setProfileAvatarPreview] = useState('')
+  const [avatarCreatorIcon, setAvatarCreatorIcon] = useState<string>(avatarCreatorIcons[0])
+  const [avatarCreatorColor, setAvatarCreatorColor] = useState<string>(avatarCreatorColors[0])
+  const [profileSaveBusy, setProfileSaveBusy] = useState(false)
+  const [profileEditError, setProfileEditError] = useState('')
   const [posts, setPosts] = useState<Post[]>([])
   const [suggestions, setSuggestions] = useState<Profile[]>([])
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set())
@@ -173,6 +208,17 @@ function App() {
   }, [theme])
 
   useEffect(() => {
+    if (!profileAvatarFile) {
+      setProfileAvatarPreview('')
+      return
+    }
+
+    const previewUrl = URL.createObjectURL(profileAvatarFile)
+    setProfileAvatarPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [profileAvatarFile])
+
+  useEffect(() => {
     if (!supabase) return
 
     let active = true
@@ -183,6 +229,10 @@ function App() {
         activeUserId = nextUserId
         setProfile(null)
         setProfileError('')
+        setProfileEditorOpen(false)
+        setProfileDraft(null)
+        setProfileAvatarFile(null)
+        setProfileEditError('')
         setPosts([])
         setSuggestions([])
         setFollowingIds(new Set())
@@ -249,6 +299,98 @@ function App() {
 
   function toggleTheme() {
     setTheme((current) => current === 'light' ? 'dark' : 'light')
+  }
+
+  function openProfileEditor() {
+    if (!profile) return
+    setProfileDraft(profile)
+    setProfileAvatarFile(null)
+    const savedCreatorIcon = avatarCreatorIcons.find((icon) =>
+      avatarCreatorColors.some((color) => createAvatarDataUrl(icon, color) === profile.avatar_url),
+    )
+    const savedCreatorColor = avatarCreatorColors.find((color) =>
+      avatarCreatorIcons.some((icon) => createAvatarDataUrl(icon, color) === profile.avatar_url),
+    )
+    if (savedCreatorIcon) setAvatarCreatorIcon(savedCreatorIcon)
+    if (savedCreatorColor) setAvatarCreatorColor(savedCreatorColor)
+    setProfileEditError('')
+    setProfileMenuOpen(false)
+    setProfileEditorOpen(true)
+  }
+
+  function closeProfileEditor() {
+    setProfileEditorOpen(false)
+    setProfileDraft(null)
+    setProfileAvatarFile(null)
+    setProfileEditError('')
+  }
+
+  function handleProfilePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfileEditError('Choose a JPG, PNG, or WebP image.')
+      return
+    }
+    if (file.size > maxProfilePhotoBytes) {
+      setProfileEditError('Choose an image smaller than 1.5 MB.')
+      return
+    }
+
+    setProfileAvatarFile(file)
+    setProfileDraft((current) => current ? { ...current, avatar_url: null } : current)
+    setProfileEditError('')
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || !session || !profileDraft) return
+
+    const displayNameValue = profileDraft.display_name.trim()
+    const handleValue = profileDraft.handle.trim().replace(/^@/, '').toLowerCase()
+    if (!displayNameValue || displayNameValue.length > 40) {
+      setProfileEditError('Enter a display name between 1 and 40 characters.')
+      return
+    }
+    if (!/^[a-z0-9_]{3,24}$/.test(handleValue)) {
+      setProfileEditError('Choose a handle with 3 to 24 letters, numbers, or underscores.')
+      return
+    }
+
+    setProfileSaveBusy(true)
+    setProfileEditError('')
+    try {
+      let avatarUrl = profileDraft.avatar_url
+      if (profileAvatarFile) {
+        const objectPath = `${session.user.id}/profile-avatar`
+        const { error: uploadError } = await supabase.storage.from(profileAvatarBucket).upload(objectPath, profileAvatarFile, {
+          cacheControl: '0',
+          contentType: profileAvatarFile.type,
+          upsert: true,
+        })
+        if (uploadError) throw uploadError
+        avatarUrl = `${supabase.storage.from(profileAvatarBucket).getPublicUrl(objectPath).data.publicUrl}?v=${Date.now()}`
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({ display_name: displayNameValue, handle: handleValue, avatar_url: avatarUrl })
+        .eq('id', session.user.id)
+        .select('id,handle,display_name,avatar_url')
+        .single()
+      if (error) throw error
+
+      setProfile(data as Profile)
+      closeProfileEditor()
+      setNotice('Your profile was updated.')
+      await refreshFeed()
+    } catch (error) {
+      setProfileEditError(getProfileSaveError(error))
+    } finally {
+      setProfileSaveBusy(false)
+    }
   }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -387,7 +529,7 @@ function App() {
             <span className="auth-spark"><Icon name="shield" /></span>
             <h2 id="setup-title">Connect the database.</h2>
             <p className="auth-subtitle">Supabase credentials are not configured for this webpage yet.</p>
-            <ol className="setup-steps"><li>Create a Supabase project.</li><li>Run <code>supabase/migrations/202612170001_init.sql</code> in its SQL editor.</li><li>Copy <code>.env.example</code> to <code>.env.local</code> and add the project URL and publishable key.</li></ol>
+            <ol className="setup-steps"><li>Create a Supabase project.</li><li>Run both SQL migrations in <code>supabase/migrations/</code> in order.</li><li>Copy <code>.env.example</code> to <code>.env.local</code> and add the project URL and publishable key.</li></ol>
             <p className="auth-privacy">Never put a Supabase service-role key in this frontend. Row-level security protects user records.</p>
           </section>
         </main>
@@ -446,14 +588,14 @@ function App() {
       <header className="topbar">
         <a className="wordmark" href="#top" onClick={() => setView('For you')} aria-label="#blessed home"><span className="wordmark-hash">#</span>blessed<span className="wordmark-period">.</span></a>
         <label className="search-field"><Icon name="search" /><input aria-label="Search #blessed" onChange={(event) => setQuery(event.target.value)} placeholder="Search people, moments, good things" value={query} /></label>
-        <div className="topbar-actions"><button className="icon-button notification-button" type="button" aria-label="Notifications" onClick={() => setNotice('You’re all caught up')}><Icon name="bell" /><i /></button><button className="theme-toggle" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}><Icon name={theme === 'light' ? 'moon' : 'sun'} /><span>{theme === 'light' ? 'Dark' : 'Light'}</span></button><button className="topbar-create" type="button" onClick={() => document.getElementById('post-draft')?.focus()}><Icon name="plus" /> Create</button><div className="profile-menu-anchor"><button className="profile-trigger" type="button" aria-label="Open profile menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar url={profile.avatar_url} size="small" /></button>{profileMenuOpen && <div className="profile-menu"><strong>{profile.display_name}</strong><span>@{profile.handle}</span><button type="button" onClick={signOut}>Log out</button></div>}</div></div>
+        <div className="topbar-actions"><button className="icon-button notification-button" type="button" aria-label="Notifications" onClick={() => setNotice('You’re all caught up')}><Icon name="bell" /><i /></button><button className="theme-toggle" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}><Icon name={theme === 'light' ? 'moon' : 'sun'} /><span>{theme === 'light' ? 'Dark' : 'Light'}</span></button><button className="topbar-create" type="button" onClick={() => document.getElementById('post-draft')?.focus()}><Icon name="plus" /> Create</button><div className="profile-menu-anchor"><button className="profile-trigger" type="button" aria-label="Open profile menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><Avatar url={profile.avatar_url} size="small" /></button>{profileMenuOpen && <div className="profile-menu"><strong>{profile.display_name}</strong><span>@{profile.handle}</span><button className="profile-edit-action" type="button" onClick={openProfileEditor}>Edit profile</button><button type="button" onClick={() => void signOut()}>Log out</button></div>}</div></div>
       </header>
       <div className="layout" id="top">
         <aside className="left-rail">
           <div className="welcome-note"><span className="welcome-spark"><Icon name="sparkle" /></span><p>A little more good<br />in your everyday.</p></div>
           <nav className="main-menu" aria-label="Main navigation">{(['For you', 'Following', 'Explore', 'Saved'] as FeedView[]).map((item) => <button key={item} className={`menu-item ${view === item ? 'menu-item-active' : ''}`} onClick={() => setView(item)} type="button"><Icon name={item === 'For you' || item === 'Following' ? 'home' : item === 'Saved' ? 'bookmark' : 'explore'} /><span>{item}</span></button>)}</nav>
           <div className="rail-divider" /><div className="rail-label">YOUR LITTLE CORNER</div>
-          <button className="menu-item" type="button" onClick={() => setNotice(`Signed in as ${profile.display_name}`)}><Avatar url={profile.avatar_url} size="small" /><span>My profile</span></button>
+          <button className="menu-item" type="button" onClick={openProfileEditor}><Avatar url={profile.avatar_url} size="small" /><span>Edit profile</span></button>
           <div className="rail-quote"><span>“</span><p>Collect moments,<br />not perfect days.</p><small>A LITTLE #BLESSED REMINDER</small></div>
           <div className="rail-footer"><span>Made for the good in us</span><span>About · Community · Privacy</span><span>© 2025 #blessed</span></div>
         </aside>
@@ -480,8 +622,83 @@ function App() {
           <div className="right-footer"><span>Your email and account settings stay private.</span><span>Community guidelines · Help</span></div>
         </aside>
       </div>
-      <nav className="mobile-nav" aria-label="Mobile navigation">{[['For you', 'home'], ['Explore', 'explore'], ['Create', 'plus'], ['Saved', 'bookmark'], ['Profile', 'heart']].map(([label, icon]) => <button key={label} type="button" className={view === label ? 'mobile-active' : ''} onClick={() => label === 'Create' ? document.getElementById('post-draft')?.focus() : label === 'Profile' ? setProfileMenuOpen((open) => !open) : setView(label as FeedView)}><Icon name={icon} /><span>{label}</span></button>)}</nav>
-      {profileMenuOpen && <div className="mobile-profile-menu"><strong>{profile.display_name}</strong><span>@{profile.handle}</span><button type="button" onClick={() => void signOut()}>Log out</button></div>}
+      <nav className="mobile-nav" aria-label="Mobile navigation">{[['For you', 'home'], ['Explore', 'explore'], ['Create', 'plus'], ['Saved', 'bookmark'], ['Profile', 'user']].map(([label, icon]) => <button key={label} type="button" className={view === label || (label === 'Profile' && profileEditorOpen) ? 'mobile-active' : ''} onClick={() => label === 'Create' ? document.getElementById('post-draft')?.focus() : label === 'Profile' ? openProfileEditor() : setView(label as FeedView)}><Icon name={icon} /><span>{label}</span></button>)}</nav>
+      {profileMenuOpen && <div className="mobile-profile-menu"><strong>{profile.display_name}</strong><span>@{profile.handle}</span><button className="profile-edit-action" type="button" onClick={openProfileEditor}>Edit profile</button><button type="button" onClick={() => void signOut()}>Log out</button></div>}
+      {profileEditorOpen && profileDraft && <div className="profile-editor-overlay" role="presentation" onClick={closeProfileEditor}>
+        <section className="profile-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-editor-title" onClick={(event) => event.stopPropagation()}>
+          <button className="profile-editor-close" type="button" aria-label="Close profile editor" onClick={closeProfileEditor}><Icon name="close" /></button>
+          <div className="profile-editor-heading">
+            <Avatar url={profileAvatarPreview || profileDraft.avatar_url} size="large" />
+            <div><span className="eyebrow">YOUR LITTLE CORNER</span><h2 id="profile-editor-title">Edit your profile</h2><p>Let your people know it’s you.</p></div>
+          </div>
+          {profileEditError && <p className="profile-editor-error" role="alert">{profileEditError}</p>}
+          <form className="profile-editor-form" onSubmit={(event) => void saveProfile(event)}>
+            <label className="profile-editor-field" htmlFor="profile-display-name">Display name
+              <input id="profile-display-name" autoComplete="name" maxLength={40} onChange={(event) => setProfileDraft((current) => current ? { ...current, display_name: event.target.value } : current)} required value={profileDraft.display_name} />
+            </label>
+            <label className="profile-editor-field" htmlFor="profile-handle">Handle
+              <span className="profile-handle-input"><span>@</span><input id="profile-handle" autoComplete="username" maxLength={24} onChange={(event) => setProfileDraft((current) => current ? { ...current, handle: event.target.value } : current)} required value={profileDraft.handle} /></span>
+            </label>
+            <fieldset className="profile-avatar-picker">
+              <legend>Choose an avatar</legend>
+              <div className="profile-avatar-options">
+                {profileAvatarChoices.map((choice) => {
+                  const selected = !profileAvatarFile && profileDraft.avatar_url === choice.url
+                  return <button key={choice.label} type="button" className={selected ? 'profile-avatar-option selected' : 'profile-avatar-option'} aria-label={`${choice.label} avatar`} aria-pressed={selected} onClick={() => { setProfileAvatarFile(null); setProfileDraft((current) => current ? { ...current, avatar_url: choice.url } : current) }}><Avatar url={choice.url} size="normal" /></button>
+                })}
+              </div>
+            </fieldset>
+            <fieldset className="profile-avatar-creator">
+              <legend>Create an avatar</legend>
+              <div className="avatar-creator-icons">
+                {avatarCreatorIcons.map((icon) => (
+                  <button
+                    key={icon}
+                    type="button"
+                    className={avatarCreatorIcon === icon ? 'avatar-creator-icon selected' : 'avatar-creator-icon'}
+                    aria-label={`Use ${icon} in your avatar`}
+                    aria-pressed={avatarCreatorIcon === icon}
+                    onClick={() => {
+                      setAvatarCreatorIcon(icon)
+                      setProfileAvatarFile(null)
+                      setProfileDraft((current) => current ? { ...current, avatar_url: createAvatarDataUrl(icon, avatarCreatorColor) } : current)
+                    }}
+                  >
+                    {icon}
+                  </button>
+                ))}
+              </div>
+              <div className="avatar-creator-colors" aria-label="Avatar background color">
+                {avatarCreatorColors.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={avatarCreatorColor === color ? 'avatar-creator-color selected' : 'avatar-creator-color'}
+                    style={{ backgroundColor: color }}
+                    aria-label={`Use ${color} as avatar background`}
+                    aria-pressed={avatarCreatorColor === color}
+                    onClick={() => {
+                      setAvatarCreatorColor(color)
+                      setProfileAvatarFile(null)
+                      setProfileDraft((current) => current ? { ...current, avatar_url: createAvatarDataUrl(avatarCreatorIcon, color) } : current)
+                    }}
+                  />
+                ))}
+              </div>
+              <span className="profile-editor-help">Pick a symbol and color; the preview above updates as you create.</span>
+            </fieldset>
+            <label className="profile-editor-field" htmlFor="profile-photo">Or upload a profile photo
+              <input id="profile-photo" accept="image/jpeg,image/png,image/webp" className="profile-photo-input" onChange={handleProfilePhoto} type="file" />
+              <span className="profile-editor-help">JPG, PNG, or WebP · up to 1.5 MB</span>
+            </label>
+            <p className="profile-editor-privacy">Your display name, handle, and avatar are visible to signed-in community members.</p>
+            <div className="profile-editor-actions">
+              <button className="profile-cancel-button" type="button" disabled={profileSaveBusy} onClick={closeProfileEditor}>Cancel</button>
+              <button className="profile-save-button" type="submit" disabled={profileSaveBusy}>{profileSaveBusy ? 'Saving…' : 'Save changes'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
       {activeStory && <div className="story-overlay" role="presentation" onClick={() => setActiveStory(null)}><section className="story-viewer" style={{ backgroundImage: `linear-gradient(180deg,rgba(20,25,24,.12),rgba(20,25,24,.08)),url(https://images.unsplash.com/${activeStory.image}?auto=format&fit=crop&w=900&q=90)` }} role="dialog" aria-modal="true" aria-label={`${activeStory.name}'s story`} onClick={(event) => event.stopPropagation()}><div className="story-progress"><span /></div><div className="story-viewer-author"><Avatar fallback={activeStory.avatar} size="small" /><strong>{activeStory.name}</strong><span>just now</span><button type="button" aria-label="Close story" onClick={() => setActiveStory(null)}><Icon name="close" /></button></div><div className="story-viewer-caption"><span>✳</span><p>A little moment worth keeping.</p></div></section></div>}
       {notice && <div className="toast" role="status"><Icon name="sparkle" />{notice}<button type="button" aria-label="Dismiss" onClick={() => setNotice('')}><Icon name="close" /></button></div>}
     </div>
